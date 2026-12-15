@@ -81,7 +81,9 @@ class Portfolio:
                 )
                 target_value = allocated_stock.allocation * total_value
                 shares_to_operate = abs(current_value - target_value) / current_price
-                if current_value > target_value:
+                if math.isclose(current_value, target_value):
+                    pass
+                elif current_value > target_value:
                     sell.append((stock.name, shares_to_operate))
                 elif current_value < target_value:
                     buy.append((stock.name, shares_to_operate))

@@ -190,6 +190,14 @@ class TestRebalanceRules(unittest.TestCase):
                 [Holding(aapl, 100), Holding(googl, 50)],
                 [AllocatedStock(nvda, 0.66), AllocatedStock(msft, 0.34)],
             ),
+            "portfolio5": Portfolio(
+                [Holding(aapl, 7), Holding(googl, 3), Holding(msft, 11)],
+                [
+                    AllocatedStock(aapl, 0.06),
+                    AllocatedStock(googl, 0.57),
+                    AllocatedStock(msft, 0.37),
+                ],
+            ),
         }
         for port_key in portfolios:
             with self.subTest(name=port_key):
