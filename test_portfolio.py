@@ -1,9 +1,16 @@
 import unittest
+from unittest.mock import patch
 
+from errors import (
+    InvalidAllocationError,
+    InvalidAmountError,
+    InvalidHoldingError,
+    InvalidPriceError,
+)
 from portfolio import AllocatedStock, Holding, Portfolio, Stock, declare_example_case
 
 
-class TestRebalance(unittest.TestCase):
+class TestRebalanceExample(unittest.TestCase):
     """Each test pins down one of the rebalance decisions documented in the README."""
 
     def setUp(self) -> None:
@@ -38,6 +45,10 @@ class TestRebalance(unittest.TestCase):
         bought = sum(prices[name] * shares for name, shares in self.result["buy"])
         self.assertAlmostEqual(sold, bought)
 
+
+class TestPortfolios(unittest.TestCase):
+    """Test cases for portfolios that should raise errors or empty results."""
+
     def test_balanced_portfolio_has_no_operations(self):
         # 217 AAPL * 347 == 347 GOOGL * 217, so a 50/50 target is already met
         aapl, googl = Stock("AAPL"), Stock("GOOGL")
@@ -47,11 +58,28 @@ class TestRebalance(unittest.TestCase):
         )
         self.assertEqual(portfolio.rebalance(), {"sell": [], "buy": []})
 
+    def test_portfolio_with_no_holdings_but_allocated_stocks(self):
+        # A portfolio with allocated stocks but no holdings should raise an error.
+        aapl, googl = Stock("AAPL"), Stock("GOOGL")
+        portfolio = Portfolio(
+            [],
+            [AllocatedStock(aapl, 0.6), AllocatedStock(googl, 0.4)],
+        )
+        with self.assertRaises(InvalidHoldingError):
+            portfolio.rebalance()
 
-class TestCheckTotalAllocation(unittest.TestCase):
-    def test_allocation_summing_to_one_is_accepted(self):
-        declare_example_case().check_total_allocation()
+    def test_portfolio_with_holdings_but_no_allocated_stocks(self):
+        # A portfolio with holdings but no allocated stocks should raise an error.
+        aapl, googl = Stock("AAPL"), Stock("GOOGL")
+        portfolio = Portfolio(
+            [Holding(aapl, 10), Holding(googl, 5)],
+            [],
+        )
+        with self.assertRaises(InvalidAllocationError):
+            portfolio.rebalance()
 
+
+class TestInvalidAllocations(unittest.TestCase):
     def test_allocation_with_float_rounding_is_accepted(self):
         # 0.06 + 0.57 + 0.37 == 0.9999999999999999 in floating point
         aapl, googl, msft = Stock("AAPL"), Stock("GOOGL"), Stock("MSFT")
@@ -63,7 +91,7 @@ class TestCheckTotalAllocation(unittest.TestCase):
                 AllocatedStock(msft, 0.37),
             ],
         )
-        portfolio.check_total_allocation()
+        portfolio.rebalance()
 
     def test_allocation_not_summing_to_one_is_rejected(self):
         aapl, googl = Stock("AAPL"), Stock("GOOGL")
@@ -71,8 +99,58 @@ class TestCheckTotalAllocation(unittest.TestCase):
             [Holding(aapl, 10)],
             [AllocatedStock(aapl, 0.5), AllocatedStock(googl, 0.4)],
         )
-        with self.assertRaises(ValueError):
-            portfolio.check_total_allocation()
+        with self.assertRaises(InvalidAllocationError):
+            portfolio.rebalance()
+
+    def test_allocation_with_invalid_value_is_rejected(self):
+        aapl, googl = Stock("AAPL"), Stock("GOOGL")
+        for invalid_allocation in (-0.5, 0, None):
+            with self.subTest(allocation=invalid_allocation):
+                portfolio = Portfolio(
+                    [Holding(aapl, 10)],
+                    [
+                        AllocatedStock(aapl, 1.5),
+                        AllocatedStock(googl, invalid_allocation),
+                    ],
+                )
+                with self.assertRaises(InvalidAllocationError):
+                    portfolio.rebalance()
+
+
+class TestInvalidPrices(unittest.TestCase):
+    def test_stock_with_invalid_price_is_rejected(self):
+        aapl, googl = Stock("AAPL"), Stock("GOOGL")
+        for invalid_price in (-1, 0, None):
+            for position in ("holding", "allocated"):
+                with self.subTest(price=invalid_price, position=position):
+                    if position == "holding":
+                        portfolio = Portfolio(
+                            [Holding(aapl, 10), Holding(googl, 10)],
+                            [AllocatedStock(aapl, 1.0)],
+                        )
+                    else:
+                        portfolio = Portfolio(
+                            [Holding(aapl, 10)],
+                            [AllocatedStock(aapl, 0.5), AllocatedStock(googl, 0.5)],
+                        )
+                    with (
+                        patch.object(
+                            Stock,
+                            "get_current_price",
+                            lambda self: invalid_price if self.name == "GOOGL" else 1,
+                        ),
+                        self.assertRaises(InvalidPriceError),
+                    ):
+                        portfolio.rebalance()
+
+
+class TestHolding(unittest.TestCase):
+    def test_non_positive_amount_is_rejected(self):
+        aapl = Stock("AAPL")
+        for val in (-10, 0, -0.5):
+            with self.subTest(value=val):
+                with self.assertRaises(InvalidAmountError):
+                    Holding(aapl, val)
 
 
 if __name__ == "__main__":

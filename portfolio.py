@@ -1,5 +1,13 @@
 import math
 
+from errors import (
+    InvalidAllocationError,
+    InvalidAmountError,
+    InvalidHoldingError,
+    InvalidPriceError,
+    RebalanceError,
+)
+
 
 class Stock:
     """Represents a stock with its name and current price."""
@@ -15,14 +23,16 @@ class Stock:
             "MSFT": 109,
             "NVDA": 1266,
         }
-        return stock_prices.get(self.name, 0)
+        return stock_prices.get(self.name)
 
 
 class Holding:
     """Represents a holding of a stock with its amount."""
 
-    def __init__(self, stock: Stock, amount: int) -> None:
+    def __init__(self, stock: Stock, amount: float) -> None:
         self.stock = stock
+        if amount <= 0:
+            raise InvalidAmountError("Amount of shares must be positive")
         self.amount = amount
 
     def get_total_value(self):
@@ -50,10 +60,16 @@ class Portfolio:
         self.allocated_stocks = allocated_stocks
 
     def rebalance(self) -> dict:
-        """Rebalance the portfolio based on allocated stocks."""
+        """Returns a recommendation for a portfolio rebalance based on the allocated stocks
+        and the current holdings.
+        """
+        self.check_total_allocation()
+        self.check_current_prices()
         sell, buy = [], []
         allocated_stocks_names = [als.stock.name for als in self.allocated_stocks]
         total_value = sum(holding.get_total_value() for holding in self.holdings)
+        if total_value <= 0:
+            raise InvalidHoldingError("Total value of holdings must be greater than 0")
 
         for holding in self.holdings:
             stock = holding.stock
@@ -79,20 +95,38 @@ class Portfolio:
                 allocated_stock = next(
                     als for als in self.allocated_stocks if als.stock.name == stock_name
                 )
+                allocated_current_price = allocated_stock.stock.get_current_price()
                 shares_to_buy = (
-                    allocated_stock.allocation
-                    * total_value
-                    / allocated_stock.stock.get_current_price()
+                    allocated_stock.allocation * total_value / allocated_current_price
                 )
                 buy.append((stock_name, shares_to_buy))
 
         return {"sell": sell, "buy": buy}
 
     def check_total_allocation(self) -> None:
-        """Check if the total allocation of allocated stocks equals 1.0."""
-        total_allocation = sum(als.allocation for als in self.allocated_stocks)
+        """Check if the total allocation of allocated stocks is equal to 1.0 and
+        all allocations are greater than 0.
+        """
+        total_allocation = 0
+        for als in self.allocated_stocks:
+            if als.allocation is None or als.allocation <= 0:
+                raise InvalidAllocationError(
+                    f"Allocation for stock {als.stock.name} must be greater than 0",
+                )
+            total_allocation += als.allocation
         if not math.isclose(total_allocation, 1.0):
-            raise ValueError("Total allocation must be equal to 1.0")
+            raise InvalidAllocationError("Total allocation must be equal to 1.0")
+
+    def check_current_prices(self) -> None:
+        """Check if all holding and allocated stocks have valid current prices."""
+        holding_stocks = [holding.stock for holding in self.holdings]
+        allocated_stocks = [als.stock for als in self.allocated_stocks]
+        for stock in holding_stocks + allocated_stocks:
+            current_price = stock.get_current_price()
+            if current_price is None or current_price <= 0:
+                raise InvalidPriceError(
+                    f"Invalid current price for stock {stock.name}",
+                )
 
     def print_rebalance(self, rebalance_result) -> None:
         """Print the rebalance results."""
@@ -126,9 +160,13 @@ def declare_example_case() -> Portfolio:
 def main() -> None:
     # Example usage
     portfolio = declare_example_case()
-    portfolio.check_total_allocation()
-    rebalance_result = portfolio.rebalance()
-    portfolio.print_rebalance(rebalance_result)
+    try:
+        rebalance_result = portfolio.rebalance()
+    except RebalanceError as e:
+        print(f"Error when calculating rebalance: {e}")
+        return
+    else:
+        portfolio.print_rebalance(rebalance_result)
 
 
 if __name__ == "__main__":
