@@ -137,6 +137,47 @@ class Portfolio:
         for stock_name, shares in rebalance_result["buy"]:
             print(f"{stock_name}: {shares:.5f} shares")
 
+    def set_rebalance_changes(self, rebalance_result) -> None:
+        """Apply the rebalance changes to the portfolio."""
+        new_holdings = []
+        remaining_holdings = list(self.holdings)
+        for stock_name, shares in rebalance_result["sell"]:
+            holding = next(
+                (h for h in remaining_holdings if h.stock.name == stock_name),
+                None,
+            )
+            if holding and holding.amount > shares:
+                new_holding = Holding(holding.stock, holding.amount - shares)
+                new_holdings.append(new_holding)
+                remaining_holdings.remove(holding)
+            elif holding and holding.amount == shares:
+                remaining_holdings.remove(holding)
+
+        for stock_name, shares in rebalance_result["buy"]:
+            holding = next(
+                (h for h in remaining_holdings if h.stock.name == stock_name),
+                None,
+            )
+            if holding and holding.amount > 0:
+                new_holding = Holding(holding.stock, holding.amount + shares)
+                new_holdings.append(new_holding)
+                remaining_holdings.remove(holding)
+            else:
+                stock = next(
+                    (
+                        als.stock
+                        for als in self.allocated_stocks
+                        if als.stock.name == stock_name
+                    ),
+                    None,
+                )
+                if stock:
+                    new_holdings.append(Holding(stock, shares))
+
+        if remaining_holdings:
+            new_holdings.extend(remaining_holdings)
+        self.holdings = new_holdings
+
 
 def declare_example_case() -> Portfolio:
     """Declare an example case for the portfolio."""

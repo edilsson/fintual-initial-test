@@ -153,5 +153,53 @@ class TestHolding(unittest.TestCase):
                     Holding(aapl, val)
 
 
+class TestRebalanceRules(unittest.TestCase):
+    def test_rebalance_applied_twice_results_in_same_operations(self):
+        # Rebalancing a portfolio twice should give same results if no external changes occur.
+        aapl, googl = Stock("AAPL"), Stock("GOOGL")
+        portfolio = Portfolio(
+            [Holding(aapl, 100), Holding(googl, 50)],
+            [AllocatedStock(aapl, 0.6), AllocatedStock(googl, 0.4)],
+        )
+        result1 = portfolio.rebalance()  # First rebalance
+        result2 = portfolio.rebalance()  # Second rebalance
+        self.assertEqual(result1, result2)
+
+    def test_rebalance_after_applying_changes_results_in_no_operations(self):
+        # After applying rebalance changes, rebalancing again should result in no operations.
+        aapl, googl, nvda, msft = (
+            Stock("AAPL"),
+            Stock("GOOGL"),
+            Stock("NVDA"),
+            Stock("MSFT"),
+        )
+        portfolios = {
+            "portfolio1": Portfolio(
+                [Holding(aapl, 100), Holding(googl, 50)],
+                [AllocatedStock(aapl, 0.6), AllocatedStock(googl, 0.4)],
+            ),
+            "portfolio2": Portfolio(
+                [Holding(aapl, 30.5)],
+                [AllocatedStock(aapl, 0.6), AllocatedStock(googl, 0.4)],
+            ),
+            "portfolio3": Portfolio(
+                [Holding(aapl, 100), Holding(googl, 50)],
+                [AllocatedStock(googl, 1)],
+            ),
+            "portfolio4": Portfolio(
+                [Holding(aapl, 100), Holding(googl, 50)],
+                [AllocatedStock(nvda, 0.66), AllocatedStock(msft, 0.34)],
+            ),
+        }
+        for port_key in portfolios:
+            with self.subTest(name=port_key):
+                rebalance_result = portfolios[port_key].rebalance()
+                portfolios[port_key].set_rebalance_changes(rebalance_result)
+                self.assertEqual(
+                    portfolios[port_key].rebalance(),
+                    {"sell": [], "buy": []},
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
